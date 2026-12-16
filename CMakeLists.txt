@@ -5,12 +5,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 add_executable(HelixForge
   src/main.cpp
-  src/AlignmentEngine.cpp 
-  
-  src/genome.cpp
-  
-
-  src/AlignmentWorkflow 
- )
+  src/AlignmentEngine.cpp
+  src/Genome.cpp
+  src/AlignmentWorkflow.cpp
+)
 
 target_include_directories(HelixForge PRIVATE include)

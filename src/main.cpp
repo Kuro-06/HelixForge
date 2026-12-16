@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iomanip>
 #include <algorithm>
+#include <cstdlib>
 #include "AlignmentEngine.hpp"
 #include "Genome.hpp"
 #include "AlignmentWorkflow.hpp"
