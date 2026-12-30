@@ -1,83 +1,80 @@
 #include "AlignmentWorkflow.hpp"
 #include "Genome.hpp"
-#include <iostream>
-#include <string>
-#include <vector>
-#include <algorithm> 
-#include <utility> 
 
+#include <algorithm>
+#include <vector>
 
 namespace AlignmentWorkflow {
 
-    ClusterResult findBestCluster(Genome& targetGenome, const std::string_view querySeq, int k) {
-        
-        ClusterResult result = {false, -1, -1, 0, 0};
-        //query too smalll
-        if (querySeq.length() < static_cast<size_t>(k)) return result;
+namespace {
 
-        std::vector<int> allHits;
-        int limit = querySeq.length() - k;
-        const size_t MAX_HITS_PER_SEED = 65;
+struct SeedHit {
+    int diag;     // Projected ref start: refPos - queryPos
+    int refPos;
+    int queryPos;
+};
 
-        for (int i = 0; i <= limit; i++) {
-            std::string_view currentKmer= querySeq.substr(i, k);
-            std::vector<int> hits = targetGenome.search(currentKmer);
+} 
 
-            if (hits.size() > MAX_HITS_PER_SEED) continue;
-            allHits.insert(allHits.end(), hits.begin(), hits.end());
-        }
-
-        if (allHits.empty()) return result;
-
-        std::sort(allHits.begin(), allHits.end());
-        result.totalHits = allHits.size();
-
-        int queryLen = querySeq.length();
-        int dynamicGap = queryLen / 2; 
-
-        if (dynamicGap < 50) dynamicGap = 50;       
-        if (dynamicGap > 3000) dynamicGap = 3000;   
-
-        // 4. Linear Clustering Algorithm
-        int bestChainStart = allHits[0]; 
-        int bestChainEnd = allHits[0]; 
-        int maxDensity = 0;
-
-        int currentChainStart = allHits[0];
-        int currentChainEnd = allHits[0];
-        int currentDensity = 1;
-
-        for (size_t i = 1; i < allHits.size(); i++) {
-            int currentHit = allHits[i]; 
-            
-            if (currentHit - currentChainEnd <= dynamicGap) {
-                currentChainEnd = currentHit;
-                currentDensity++;
-            } else {
-                if(currentDensity > maxDensity) {
-                    maxDensity = currentDensity;
-                    bestChainStart = currentChainStart;
-                    bestChainEnd = currentChainEnd; 
-                }
-                currentChainStart = currentHit;
-                currentChainEnd = currentHit;
-                currentDensity = 1;
-            }
-        }
-
-       
-        if (currentDensity > maxDensity) {
-            maxDensity = currentDensity;
-            bestChainStart = currentChainStart;
-            bestChainEnd = currentChainEnd;
-        }
-
-        result.success = true;
-        result.start = bestChainStart;
-        result.end = bestChainEnd + k;
-        result.maxDensity = maxDensity;
-        
+ClusterResult findBestCluster(const Genome& targetGenome, std::string_view querySeq, int k) {
+    ClusterResult result;
+    if (!targetGenome.isIndexed() || k <= 0 || querySeq.size() < static_cast<size_t>(k)) {
         return result;
     }
+
+    std::vector<SeedHit> allHits;
+    const int queryLen = static_cast<int>(querySeq.size());
+    const int limit = queryLen - k;
+    constexpr size_t MAX_HITS_PER_SEED = 65;
+
+    for (int i = 0; i <= limit; ++i) {
+        const std::string_view currentKmer = querySeq.substr(static_cast<size_t>(i), static_cast<size_t>(k));
+        std::vector<int> hits = targetGenome.search(currentKmer);
+
+        if (hits.size() > MAX_HITS_PER_SEED) continue;
+        for (int refPos : hits) {
+            allHits.push_back({refPos - i, refPos, i});
+        }
+    }
+
+    if (allHits.empty()) return result;
+
+    std::sort(allHits.begin(), allHits.end(), [](const SeedHit& a, const SeedHit& b) {
+        return (a.diag == b.diag) ? (a.refPos < b.refPos) : (a.diag < b.diag);
+    });
+    result.totalHits = static_cast<int>(allHits.size());
+
+    const int maxDiagSpan = std::clamp(queryLen / 2, 50, 1000);
+
+    size_t bestL = 0;
+    size_t bestR = 0;
+    int maxDensity = 0;
+    size_t left = 0;
+
+    for (size_t right = 0; right < allHits.size(); ++right) {
+        while (allHits[right].diag - allHits[left].diag > maxDiagSpan) {
+            ++left;
+        }
+        const int density = static_cast<int>(right - left + 1);
+        if (density > maxDensity) {
+            maxDensity = density;
+            bestL = left;
+            bestR = right;
+        }
+    }
+
+    const int refLen = static_cast<int>(targetGenome.getOriginalSequence().size());
+    const int projectedStart = std::max(0, allHits[bestL].diag);
+    const int projectedEnd = std::min(refLen, allHits[bestR].diag + queryLen);
+    if (projectedEnd <= projectedStart) {
+        return result;
+    }
+
+    result.success = true;
+    result.start = projectedStart;
+    result.end = projectedEnd;
+    result.maxDensity = maxDensity;
+    return result;
+}
 
 }

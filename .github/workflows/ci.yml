@@ -1,0 +1,50 @@
+name: HelixForge CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  sanitizers-linux:
+    name: Linux GCC Debug + ASan/UBSan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Debug + ASan/UBSan)
+        run: >
+          cmake -B build-san
+          -DCMAKE_BUILD_TYPE=Debug
+          -DHELIXFORGE_ENABLE_SANITIZERS=ON
+          -DHELIXFORGE_BUILD_TESTS=ON
+          -DHELIXFORGE_BUILD_BENCHMARKS=ON
+
+      - name: Build
+        run: cmake --build build-san -j
+
+      - name: Run CTest under ASan/UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build-san --output-on-failure
+
+  release-linux:
+    name: Linux GCC Release (-O3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Release)
+        run: >
+          cmake -B build-rel
+          -DCMAKE_BUILD_TYPE=Release
+          -DHELIXFORGE_BUILD_TESTS=ON
+          -DHELIXFORGE_BUILD_BENCHMARKS=ON
+
+      - name: Build
+        run: cmake --build build-rel -j
+
+      - name: Run CTest (Release)
+        run: ctest --test-dir build-rel --output-on-failure

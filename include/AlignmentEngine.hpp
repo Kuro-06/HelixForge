@@ -1,15 +1,19 @@
 #pragma once
+
+#include <cstddef>
+#include <cstdint>
 #include <string>
-#include <vector>
 #include <string_view>
+#include <vector>
 
 struct TracebackResult {
     std::string alignedRef;
     std::string alignedQuery;
-    int refStartOffset;
-    int queryStartOffset;
+    int refStartOffset = 0;
+    int queryStartOffset = 0;
+    int refEndOffset = 0;
+    int queryEndOffset = 0;
 };
-
 
 class AlignmentEngine {
 private:
@@ -25,24 +29,29 @@ private:
     double lambda;
     double k_stat;
 
-    std::vector<std::vector<int>> matrixM;
-    std::vector<std::vector<int>> matrixX;
-    std::vector<std::vector<int>> matrixY;
-    std::vector<std::vector<char>> dirMatrix;
+    // Flat 1D traceback matrix packing 2-bit pred for M, X, Y states
+    std::vector<uint8_t> traceMatrix;
+    size_t traceCols = 0;
 
-    bool isLocal;
-    int starti;
-    int startj;
+    bool isLocal = true;
+    int starti = 0;
+    int startj = 0;
+    uint8_t startState = 0;
+    int lastScore = 0;
 
     int getBlosumScore(char a, char b) const;
+    int substitutionScore(char a, char b) const;
 
 public:
-    // constructor
     AlignmentEngine(std::string_view inputSeqA, std::string_view inputSeqB, bool proteinMode = false);
+
+    void setScoringParams(int customMatch, int customMismatch, int customGapOpen, int customGapExtend);
 
     int Needleman();
     int Waterman();
-    TracebackResult TraceBack();
-//    void scorePara(int a,int b,int c,int d);  (future feature)
-    double EValue(int rawScore) const;
+    TracebackResult TraceBack() const;
+
+    double EValue(int rawScore, size_t effectiveRefLength = 0) const;
+
+    int scoreAlignment(std::string_view alignedRef, std::string_view alignedQuery) const;
 };

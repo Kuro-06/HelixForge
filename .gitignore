@@ -33,6 +33,7 @@
 
 # CMake build directories
 build/
+build-*/
 CMakeCache.txt
 CMakeFiles/
 CMakeScripts/
@@ -42,6 +43,7 @@ cmake_install.cmake
 install_manifest.txt
 compile_commands.json
 CTestTestfile.cmake
+cmake_test_discovery_*.json
 _deps/
 
 # HelixForge Specific (Ignore generated binaries but keep the folders/fastas)
